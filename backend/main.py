@@ -95,27 +95,72 @@ app = FastAPI(
 )
 
 
-# Allow our React frontend to communicate with this API
+# Allow the local Vite frontend and the deployed Vercel frontend.
+CORS_ORIGINS = [
+    origin.strip()
+    for origin in os.getenv("CORS_ORIGINS", "http://localhost:5173").split(",")
+    if origin.strip()
+]
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:5173"],
+    allow_origins=CORS_ORIGINS,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
 
 
-# Database connection function
+class PostgresConnectionAdapter:
+    """Keep the existing SQLite-style connection calls compatible with psycopg."""
+
+    def __init__(self, connection):
+        self._connection = connection
+
+    def execute(self, statement, parameters=None):
+        statement = statement.replace("?", "%s")
+        if parameters is None:
+            return self._connection.execute(statement)
+        return self._connection.execute(statement, parameters)
+
+    def cursor(self):
+        return self._connection.cursor()
+
+    def commit(self):
+        return self._connection.commit()
+
+    def close(self):
+        return self._connection.close()
+
+
+# Use Neon PostgreSQL in production; retain SQLite for local development.
 def get_database_connection():
+    database_url = os.getenv("DATABASE_URL", "").strip()
+
+    if database_url:
+        try:
+            import psycopg
+            from psycopg.rows import dict_row
+
+            connection = psycopg.connect(
+                database_url,
+                row_factory=dict_row,
+                connect_timeout=10,
+            )
+            return PostgresConnectionAdapter(connection)
+        except Exception as exc:
+            raise HTTPException(
+                status_code=500,
+                detail="PostgreSQL connection failed. Check the DATABASE_URL setting.",
+            ) from exc
+
     if not DATABASE_PATH.exists():
         raise HTTPException(
             status_code=500,
-            detail="Database file not found.",
+            detail="SQLite database file not found. Set DATABASE_URL for hosted deployment.",
         )
 
     connection = sqlite3.connect(DATABASE_PATH)
     connection.row_factory = sqlite3.Row
-
     return connection
 
 
@@ -1797,9 +1842,12 @@ def save_ai_assessment_cache(cache_key, assessment, generated_at):
         """)
         connection.execute(
             """
-            INSERT OR REPLACE INTO ai_brief_cache
+            INSERT INTO ai_brief_cache
             (cache_key, assessment_json, generated_at)
             VALUES (?, ?, ?)
+            ON CONFLICT(cache_key) DO UPDATE SET
+                assessment_json = excluded.assessment_json,
+                generated_at = excluded.generated_at
             """,
             (
                 cache_key,
