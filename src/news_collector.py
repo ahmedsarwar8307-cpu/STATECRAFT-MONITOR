@@ -118,7 +118,21 @@ def normalize_published_date(entry):
 # 3. COLLECT ONE SOURCE WITH A LIMITED RETRY
 # ============================================================
 
-def collect_source(source_name, rss_url):
+def collect_source(
+    source_name,
+    rss_url,
+    request_timeout=None,
+    max_attempts=None,
+    retry_delay_seconds=None,
+):
+    timeout = request_timeout if request_timeout is not None else REQUEST_TIMEOUT
+    attempts = max_attempts if max_attempts is not None else MAX_ATTEMPTS
+    retry_delay = (
+        retry_delay_seconds
+        if retry_delay_seconds is not None
+        else RETRY_DELAY_SECONDS
+    )
+
     result = {
         "source": source_name,
         "status": "failed",
@@ -132,7 +146,7 @@ def collect_source(source_name, rss_url):
         "attempt_errors": [],
     }
 
-    for attempt in range(1, MAX_ATTEMPTS + 1):
+    for attempt in range(1, attempts + 1):
         result["attempts"] = attempt
 
         try:
@@ -148,7 +162,7 @@ def collect_source(source_name, rss_url):
                         "application/xml, text/xml;q=0.9, */*;q=0.8"
                     ),
                 },
-                timeout=REQUEST_TIMEOUT,
+                timeout=timeout,
             )
 
             result["http_status"] = response.status_code
@@ -212,8 +226,8 @@ def collect_source(source_name, rss_url):
                 "error": error_message,
             })
 
-        if attempt < MAX_ATTEMPTS:
-            time.sleep(RETRY_DELAY_SECONDS * attempt)
+        if attempt < attempts:
+            time.sleep(retry_delay * attempt)
 
     return [], result
 
