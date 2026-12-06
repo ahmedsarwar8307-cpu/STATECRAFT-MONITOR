@@ -1,6 +1,8 @@
 import unittest
 
-from backend.main import build_event_clusters, event_title_tokens
+from datetime import date, timedelta
+
+from backend.main import build_event_clusters, build_event_development, event_title_tokens
 
 
 class EventClusteringRegressionTests(unittest.TestCase):
@@ -113,6 +115,57 @@ class EventClusteringRegressionTests(unittest.TestCase):
         self.assertIn("flights", tokens)
         self.assertNotIn("trump", tokens)
         self.assertNotIn("putin", tokens)
+
+
+
+    def test_single_day_cluster_does_not_claim_a_reporting_decline(self):
+        members = [
+            {
+                "article": {"id": 201, "source": "BBC", "countries": "France", "topics": "Politics"},
+                "date": date(2026, 11, 17),
+            },
+            {
+                "article": {"id": 202, "source": "NPR", "countries": "France", "topics": "Politics"},
+                "date": date(2026, 11, 17),
+            },
+        ]
+
+        development = build_event_development(members)
+
+        self.assertEqual(development["span_days"], 1)
+        self.assertEqual(development["reporting_change"]["status"], "insufficient_time_window")
+        self.assertIsNone(development["reporting_change"]["difference"])
+        self.assertIsNone(development["reporting_change"]["percent"])
+
+    def test_unequal_phase_lengths_compare_daily_reporting_rates(self):
+        start = date(2026, 11, 15)
+        members = [
+            {
+                "article": {"id": 301, "source": "BBC", "countries": "France", "topics": "Politics"},
+                "date": start,
+            },
+            {
+                "article": {"id": 302, "source": "NPR", "countries": "France", "topics": "Politics"},
+                "date": start + timedelta(days=1),
+            },
+            {
+                "article": {"id": 303, "source": "DW", "countries": "France", "topics": "Politics"},
+                "date": start + timedelta(days=2),
+            },
+            {
+                "article": {"id": 304, "source": "France 24", "countries": "France", "topics": "Politics"},
+                "date": start + timedelta(days=2),
+            },
+        ]
+
+        development = build_event_development(members)
+
+        self.assertEqual(development["first_phase"]["days_observed"], 2)
+        self.assertEqual(development["later_phase"]["days_observed"], 1)
+        self.assertEqual(development["first_phase"]["average_articles_per_day"], 0.5)
+        self.assertEqual(development["later_phase"]["average_articles_per_day"], 2.0)
+        self.assertEqual(development["reporting_change"]["difference"], 1.5)
+        self.assertEqual(development["reporting_change"]["percent"], 300.0)
 
 
 
