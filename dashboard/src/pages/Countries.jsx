@@ -1,3 +1,4 @@
+import { apiFetch } from '../lib/api'
 
 import { useEffect, useMemo, useState } from "react";
 import { Search, Globe2, ArrowUpRight, RotateCcw } from "lucide-react";
@@ -45,7 +46,7 @@ function Countries() {
         setLoading(true);
         setError("");
 
-        const response = await fetch(`${API_BASE}/api/countries`);
+        const response = await apiFetch(`${API_BASE}/api/countries`);
 
         if (!response.ok) {
           throw new Error("Unable to retrieve country data.");
@@ -81,7 +82,7 @@ function Countries() {
         setDetailError("");
         setCountryDetails(null);
 
-        const response = await fetch(
+        const response = await apiFetch(
           `${API_BASE}/api/countries/${encodeURIComponent(selectedCountry)}`
         );
 
