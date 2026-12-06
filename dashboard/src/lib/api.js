@@ -3,7 +3,7 @@
 // are deduplicated while in flight, and successful writes invalidate cached
 // reads so updated data is not hidden behind an old response.
 
-const CACHE_TTL_MS = 45_000;
+const CACHE_TTL_MS = 5 * 60_000;
 const responseCache = new Map();
 const inFlightRequests = new Map();
 
