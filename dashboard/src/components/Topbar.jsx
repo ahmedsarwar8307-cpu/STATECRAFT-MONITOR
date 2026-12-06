@@ -1,6 +1,6 @@
 
 import { Search, Clock3 } from 'lucide-react'
-import { useLocation } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
 
 const pageNames = {
   '/': 'OVERVIEW',
@@ -10,10 +10,14 @@ const pageNames = {
   '/trends': 'GEOPOLITICAL TRENDS',
   '/research': 'RESEARCH',
   '/reports': 'REPORTS & BRIEFINGS',
+  '/events': 'EVENTS & WATCHLIST',
+  '/strategic-signals': 'STRATEGIC SIGNALS',
+  '/source-analysis': 'SOURCE RELIABILITY',
 }
 
 function Topbar() {
   const location = useLocation()
+  const navigate = useNavigate()
   const currentPage = pageNames[location.pathname] || 'OVERVIEW'
 
   return (
@@ -23,11 +27,11 @@ function Topbar() {
       </div>
 
       <div className="topbar-right">
-        <button className="icon-button" aria-label="Search">
+        <button className="icon-button" aria-label="Search news" title="Search news" onClick={() => navigate('/world-news')}>
           <Search size={18} />
         </button>
 
-        <button className="icon-button" aria-label="Activity">
+        <button className="icon-button" aria-label="Open event tracking" title="Open event tracking" onClick={() => navigate('/events')}>
           <Clock3 size={18} />
         </button>
 
