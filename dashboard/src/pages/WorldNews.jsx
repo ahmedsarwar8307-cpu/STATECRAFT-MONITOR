@@ -1,4 +1,4 @@
-import { apiFetch } from '../lib/api'
+import { apiFetch, getCachedJson } from '../lib/api'
 
 import { useEffect, useMemo, useState } from 'react'
 import {
@@ -11,8 +11,10 @@ import {
 } from 'lucide-react'
 
 function WorldNews() {
-  const [articles, setArticles] = useState([])
-  const [loading, setLoading] = useState(true)
+  const articlesUrl = `${import.meta.env.VITE_API_URL || 'http://127.0.0.1:8000'}/api/articles`
+  const cachedArticles = getCachedJson(articlesUrl)
+  const [articles, setArticles] = useState(() => cachedArticles?.articles || [])
+  const [loading, setLoading] = useState(() => !cachedArticles)
   const [error, setError] = useState('')
 
   const [searchTerm, setSearchTerm] = useState('')
@@ -28,9 +30,7 @@ function WorldNews() {
   useEffect(() => {
     async function fetchArticles() {
       try {
-        const response = await apiFetch(
-          `${import.meta.env.VITE_API_URL || 'http://127.0.0.1:8000'}/api/articles`
-        )
+        const response = await apiFetch(articlesUrl)
 
         if (!response.ok) {
           throw new Error('Unable to retrieve news articles.')
