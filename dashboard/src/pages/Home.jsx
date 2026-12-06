@@ -1,5 +1,64 @@
+import { useEffect, useState } from 'react'
+import { Link } from 'react-router-dom'
+import { apiFetch, getCachedJson } from '../lib/api'
+
+const API_BASE = import.meta.env.VITE_API_URL || 'http://127.0.0.1:8000'
+const ARTICLES_URL = `${API_BASE}/api/articles`
+
+function formatDate(value) {
+  if (!value) return 'Date unavailable'
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return 'Date unavailable'
+
+  return date.toLocaleDateString('en-GB', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+  }).toUpperCase()
+}
 
 function Home() {
+  const cachedData = getCachedJson(ARTICLES_URL)
+  const [articles, setArticles] = useState(() => cachedData?.articles || [])
+  const [loading, setLoading] = useState(() => !cachedData)
+  const [error, setError] = useState('')
+  const [retryCount, setRetryCount] = useState(0)
+
+  useEffect(() => {
+    let active = true
+
+    async function loadLatestReporting() {
+      if (!cachedData) setLoading(true)
+      setError('')
+
+      try {
+        const response = await apiFetch(ARTICLES_URL)
+        if (!response.ok) {
+          throw new Error('The reporting feed could not be retrieved.')
+        }
+
+        const data = await response.json()
+        if (active) setArticles(data.articles || [])
+      } catch (loadError) {
+        if (active) setError(loadError.message || 'Unable to load the reporting feed.')
+      } finally {
+        if (active) setLoading(false)
+      }
+    }
+
+    loadLatestReporting()
+    return () => {
+      active = false
+    }
+  }, [retryCount])
+
+  const featuredArticle = articles[0]
+  const latestArticles = articles.slice(1, 5)
+  const latestDate = featuredArticle?.published
+  const featuredTopic = featuredArticle?.topics
+    ? featuredArticle.topics.split(',')[0].trim()
+    : 'GLOBAL AFFAIRS'
+
   return (
     <>
       <section className="welcome-section">
@@ -20,47 +79,74 @@ function Home() {
         </div>
 
         <div className="date-panel">
-          <span>INTELLIGENCE DESK</span>
-          <strong>GLOBAL MONITOR</strong>
-          <small>INDEPENDENT RESEARCH PLATFORM</small>
+          <span>DATA THROUGH</span>
+          <strong>{latestDate ? formatDate(latestDate) : 'AWAITING COLLECTION'}</strong>
+          <small>BASED ON THE LATEST PUBLISHED ARTICLE</small>
         </div>
       </section>
 
       <section className="featured-section">
         <div className="section-heading">
           <div>
-            <span className="section-kicker">EDITOR'S SELECTION</span>
-            <h2>Developments to watch</h2>
+            <span className="section-kicker">LATEST REPORTING</span>
+            <h2>Lead story</h2>
           </div>
-          <span className="section-meta">01 / FEATURED</span>
+          <span className="section-meta">01 / NEWS FEED</span>
         </div>
 
-        <div className="featured-card">
-          <div className="featured-image">
-            <div className="image-overlay">
-              <span>GLOBAL AFFAIRS</span>
-              <span>FEATURED ANALYSIS</span>
+        {loading && !featuredArticle && (
+          <div className="empty-state">
+            <h3>Retrieving latest reporting</h3>
+            <p>Connecting to the STATECRAFT MONITOR news database.</p>
+          </div>
+        )}
+
+        {!loading && !featuredArticle && (
+          <div className="empty-state">
+            <h3>{error ? 'Reporting feed unavailable' : 'No collected reporting yet'}</h3>
+            <p>
+              {error || 'The lead story will appear here after articles have been collected.'}
+            </p>
+            {error && (
+              <button className="read-button" onClick={() => setRetryCount((count) => count + 1)}>
+                RETRY CONNECTION
+              </button>
+            )}
+          </div>
+        )}
+
+        {featuredArticle && (
+          <div className="featured-card">
+            <div className="featured-image">
+              <div className="image-overlay">
+                <span>GLOBAL AFFAIRS</span>
+                <span>ORIGINAL REPORT</span>
+              </div>
+            </div>
+
+            <div className="featured-copy">
+              <span className="story-category">{featuredTopic}</span>
+
+              <h2>{featuredArticle.title}</h2>
+
+              <p>
+                {featuredArticle.source || 'Publisher unavailable'} · {formatDate(featuredArticle.published)}
+                {' '}· Collected by STATECRAFT MONITOR.
+              </p>
+
+              {featuredArticle.link && (
+                <a
+                  className="read-button"
+                  href={featuredArticle.link}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  READ ORIGINAL REPORT <span>↗</span>
+                </a>
+              )}
             </div>
           </div>
-
-          <div className="featured-copy">
-            <span className="story-category">STRATEGIC OUTLOOK</span>
-
-            <h2>
-              Understanding a world shaped by shifting
-              geopolitical realities.
-            </h2>
-
-            <p>
-              Explore the decisions, relationships and emerging
-              developments influencing global affairs.
-            </p>
-
-            <button className="read-button">
-              EXPLORE ANALYSIS <span>↗</span>
-            </button>
-          </div>
-        </div>
+        )}
       </section>
 
       <section className="lower-grid">
@@ -70,49 +156,76 @@ function Home() {
               <span className="section-kicker">GLOBAL COVERAGE</span>
               <h2>Latest developments</h2>
             </div>
-            <span className="view-all">VIEW ALL ↗</span>
+            <Link className="view-all" to="/world-news">VIEW ALL ↗</Link>
           </div>
 
-          <div className="empty-state">
-            <div className="empty-icon">◈</div>
-            <h3>Intelligence feed awaiting connection</h3>
-            <p>
-              Your collected news and developments will appear
-              here when we connect the database.
-            </p>
-          </div>
+          {error && featuredArticle && (
+            <div className="empty-state">
+              <p>{error}</p>
+              <button className="read-button" onClick={() => setRetryCount((count) => count + 1)}>
+                RETRY CONNECTION
+              </button>
+            </div>
+          )}
+
+          {!error && latestArticles.length > 0 && (
+            <div>
+              {latestArticles.map((article, index) => (
+                <a
+                  className="tool-item"
+                  href={article.link}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  key={article.id}
+                >
+                  <span>{String(index + 1).padStart(2, '0')}</span>
+                  <div>
+                    <strong>{article.title}</strong>
+                    <small>{article.source || 'Unknown publisher'} · {formatDate(article.published)}</small>
+                  </div>
+                  <span>↗</span>
+                </a>
+              ))}
+            </div>
+          )}
+
+          {!loading && !error && articles.length === 1 && (
+            <div className="empty-state">
+              <p>One article is currently available in the collected feed.</p>
+            </div>
+          )}
         </div>
 
         <aside className="intelligence-panel">
           <span className="section-kicker">RESEARCH ENVIRONMENT</span>
           <h2>Intelligence tools</h2>
 
-          <div className="tool-item">
+          <Link className="tool-item" to="/countries">
             <span>◎</span>
             <div>
-              <strong>Situation Map</strong>
-              <small>Explore global developments</small>
+              <strong>Country intelligence</strong>
+              <small>Explore country-level reporting</small>
             </div>
             <span>↗</span>
-          </div>
+          </Link>
 
-          <div className="tool-item">
+          <Link className="tool-item" to="/intelligence">
             <span>⌘</span>
             <div>
-              <strong>Country Relations</strong>
-              <small>Explore geopolitical connections</small>
+              <strong>Regional relationships</strong>
+              <small>Examine cross-country coverage</small>
             </div>
             <span>↗</span>
-          </div>
+          </Link>
 
-          <div className="tool-item">
-            <span>▤</span>
+          <Link className="tool-item" to="/strategic-signals">
+            <span>◈</span>
             <div>
-              <strong>Research Analyst</strong>
-              <small>Investigate with source-backed context</small>
+              <strong>Strategic signals</strong>
+              <small>Monitor shifts in reporting</small>
             </div>
             <span>↗</span>
-          </div>
+          </Link>
 
           <div className="panel-footer">
             STATECRAFT MONITOR <span>·</span> RESEARCH
