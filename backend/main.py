@@ -1122,6 +1122,8 @@ def scheduled_news_refresh(request: Request):
                 ("classification_pipeline_version", CLASSIFICATION_PIPELINE_VERSION),
             )
 
+        report["dataset_updated"] = bool(unique_articles) or bool(report["articles_reclassified"])
+
         connection.execute(
             """
             INSERT INTO collection_history (collected_at, record_json)
