@@ -7,7 +7,7 @@ from unittest.mock import patch
 
 from fastapi import HTTPException
 
-from backend.main import get_database_connection, scheduled_news_refresh
+from backend.main import CLASSIFICATION_PIPELINE_VERSION, scheduled_news_refresh
 from src import news_collector
 
 
@@ -72,6 +72,8 @@ class ScheduledNewsRefreshTests(unittest.TestCase):
         self.assertTrue(result["success"])
         self.assertEqual(result["articles_upserted"], 1)
         self.assertEqual(result["collection"]["duplicates_removed"], 1)
+        self.assertEqual(result["collection"]["articles_reclassified"], 1)
+        self.assertTrue(result["collection"]["dataset_updated"])
 
         connection = self.open_database()
         try:
@@ -103,6 +105,47 @@ class ScheduledNewsRefreshTests(unittest.TestCase):
 
         self.assertEqual(raised.exception.status_code, 401)
         database.assert_not_called()
+
+
+    def test_current_classification_version_skips_full_reprocessing(self):
+        connection = sqlite3.connect(self.database_path)
+        connection.execute("""
+            CREATE TABLE pipeline_metadata (
+                key TEXT PRIMARY KEY,
+                value TEXT NOT NULL
+            )
+        """)
+        connection.execute(
+            "INSERT INTO pipeline_metadata (key, value) VALUES (?, ?)",
+            ("classification_pipeline_version", CLASSIFICATION_PIPELINE_VERSION),
+        )
+        connection.commit()
+        connection.close()
+
+        def fake_collect(source_name, rss_url, **kwargs):
+            return [], {
+                "source": source_name,
+                "status": "ok",
+                "attempts": 1,
+                "accepted_articles": 0,
+                "error": None,
+                "attempt_errors": [],
+            }
+
+        with (
+            patch.dict(os.environ, {"CRON_SECRET": "test-secret"}),
+            patch.dict(news_collector.NEWS_SOURCES, {"Test A": "https://feed-a"}, clear=True),
+            patch.object(news_collector, "collect_source", side_effect=fake_collect),
+            patch("backend.main.get_database_connection", side_effect=self.open_database),
+        ):
+            result = scheduled_news_refresh(
+                SimpleNamespace(headers={"authorization": "Bearer test-secret"})
+            )
+
+        self.assertEqual(result["collection"]["articles_reclassified"], 0)
+        self.assertFalse(result["collection"]["dataset_updated"])
+
+
 
 
 if __name__ == "__main__":
