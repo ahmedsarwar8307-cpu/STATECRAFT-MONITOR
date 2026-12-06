@@ -1713,6 +1713,22 @@ for country, codes in CODE_ALIASES.items():
 # 6. COMPILE CITY AND LOCATION ALIASES
 # ============================================================
 
+# City names shared by multiple countries are unsafe as standalone country
+# evidence (for example London, Newcastle, Hyderabad and Tripoli). Common
+# English words that happen to be place names are excluded as well.
+CITY_ALIAS_OWNERS = {}
+
+for city_country, city_aliases in CITY_ALIASES.items():
+    for city_alias in city_aliases:
+        normalized_city = normalize_text(city_alias)
+        if normalized_city:
+            CITY_ALIAS_OWNERS.setdefault(normalized_city, set()).add(city_country)
+
+AMBIGUOUS_CITY_ALIASES = {
+    alias for alias, owners in CITY_ALIAS_OWNERS.items()
+    if len(owners) > 1
+} | {"nice"}
+
 COMPILED_CITIES = []
 
 for country, aliases in CITY_ALIASES.items():
@@ -1721,7 +1737,7 @@ for country, aliases in CITY_ALIASES.items():
 
         normalized_alias = normalize_text(alias)
 
-        if not normalized_alias:
+        if not normalized_alias or normalized_alias in AMBIGUOUS_CITY_ALIASES:
             continue
 
         # Allow spaces or hyphens between words.
