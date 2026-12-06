@@ -1,3 +1,4 @@
+import { apiFetch } from '../lib/api'
 import { useEffect, useMemo, useState } from 'react'
 
 const API_BASE = import.meta.env.VITE_API_URL || 'http://127.0.0.1:8000';
@@ -34,7 +35,7 @@ function Intelligence() {
 
     async function loadRegions() {
       try {
-        const response = await fetch(`${API_BASE}/api/regions`)
+        const response = await apiFetch(`${API_BASE}/api/regions`)
         if (!response.ok) throw new Error('Unable to retrieve regional coverage.')
 
         const data = await response.json()
@@ -72,7 +73,7 @@ function Intelligence() {
       setError('')
 
       try {
-        const response = await fetch(
+        const response = await apiFetch(
           `${API_BASE}/api/regions/${encodeURIComponent(selectedRegion)}`
         )
         if (!response.ok) throw new Error('Unable to retrieve this region\'s analysis.')
@@ -98,7 +99,7 @@ function Intelligence() {
 
     async function loadRelations() {
       try {
-        const response = await fetch(`${API_BASE}/api/country-relations?limit=50`)
+        const response = await apiFetch(`${API_BASE}/api/country-relations?limit=50`)
         if (!response.ok) throw new Error('Unable to retrieve country relationship analysis.')
 
         const data = await response.json()
@@ -136,7 +137,7 @@ function Intelligence() {
 
       try {
         const params = new URLSearchParams(selectedPair)
-        const response = await fetch(`${API_BASE}/api/country-relations/pair?${params}`)
+        const response = await apiFetch(`${API_BASE}/api/country-relations/pair?${params}`)
         if (!response.ok) throw new Error('Unable to retrieve this country pair.')
 
         const data = await response.json()
