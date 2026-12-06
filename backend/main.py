@@ -19,6 +19,9 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 # Locate the existing SQLite database
 DATABASE_PATH = BASE_DIR / "database" / "geointel.db"
 
+# Increment when country/topic headline classification rules materially change.
+CLASSIFICATION_PIPELINE_VERSION = "2026-12-06"
+
 
 # Regional country index. Country names must match the names stored by the
 # country-recognition pipeline. A country is assigned to one primary region.
@@ -1041,6 +1044,8 @@ def scheduled_news_refresh(request: Request):
         "duplicates_removed": len(collected_articles) - len(unique_articles),
         "unique_articles_collected": len(unique_articles),
         "dataset_updated": bool(unique_articles),
+        "classification_pipeline_version": CLASSIFICATION_PIPELINE_VERSION,
+        "articles_reclassified": 0,
         "sources": source_results,
     }
 
@@ -1050,6 +1055,12 @@ def scheduled_news_refresh(request: Request):
             CREATE TABLE IF NOT EXISTS collection_history (
                 collected_at TEXT PRIMARY KEY,
                 record_json TEXT NOT NULL
+            )
+        """)
+        connection.execute("""
+            CREATE TABLE IF NOT EXISTS pipeline_metadata (
+                key TEXT PRIMARY KEY,
+                value TEXT NOT NULL
             )
         """)
 
@@ -1076,6 +1087,39 @@ def scheduled_news_refresh(request: Request):
                     ", ".join(detected_countries) if detected_countries else "Unknown",
                     topics,
                 ),
+            )
+
+        # Reprocess the existing dataset once when classification rules change.
+        # This brings older stored headlines in line with the current recognizer.
+        version_row = connection.execute(
+            "SELECT value FROM pipeline_metadata WHERE key = ?",
+            ("classification_pipeline_version",),
+        ).fetchone()
+        stored_version = version_row["value"] if version_row else None
+
+        if stored_version != CLASSIFICATION_PIPELINE_VERSION:
+            existing_rows = connection.execute(
+                "SELECT id, title FROM articles"
+            ).fetchall()
+            for existing in existing_rows:
+                detected_countries = find_countries(existing["title"] or "")
+                topics = classify_topic(existing["title"] or "")
+                connection.execute(
+                    "UPDATE articles SET countries = ?, topics = ? WHERE id = ?",
+                    (
+                        ", ".join(detected_countries) if detected_countries else "Unknown",
+                        topics,
+                        existing["id"],
+                    ),
+                )
+            report["articles_reclassified"] = len(existing_rows)
+            connection.execute(
+                """
+                INSERT INTO pipeline_metadata (key, value)
+                VALUES (?, ?)
+                ON CONFLICT(key) DO UPDATE SET value = excluded.value
+                """,
+                ("classification_pipeline_version", CLASSIFICATION_PIPELINE_VERSION),
             )
 
         connection.execute(
