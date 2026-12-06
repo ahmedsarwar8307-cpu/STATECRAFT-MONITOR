@@ -1,6 +1,6 @@
 import unittest
 
-from backend.main import build_event_clusters
+from backend.main import build_event_clusters, event_title_tokens
 
 
 class EventClusteringRegressionTests(unittest.TestCase):
@@ -66,6 +66,54 @@ class EventClusteringRegressionTests(unittest.TestCase):
 
         self.assertEqual(result["cluster_count"], 1)
         self.assertEqual(result["clusters"][0]["article_count"], 3)
+
+
+    def test_composite_headline_does_not_join_unrelated_events(self):
+        articles = self.articles[:3] + [
+            {
+                "id": 105,
+                "source": "NPR",
+                "title": "FAA ground stop still affecting thousands of flights. And, Trump meets Xi, Putin in Asia",
+                "published": "Mon, 16 Nov 2026 07:08:14 -0500",
+                "countries": "United States",
+                "topics": "Diplomacy, Transport",
+            },
+            {
+                "id": 106,
+                "source": "NPR",
+                "title": "Trump heads to Asia to meet with Xi and Putin amid Nvidia fallout",
+                "published": "Mon, 16 Nov 2026 05:00:00 -0500",
+                "countries": "United States",
+                "topics": "Diplomacy, Technology",
+            },
+        ]
+
+        result = build_event_clusters(
+            articles,
+            window_days=30,
+            min_articles=2,
+        )
+
+        summit_cluster = next(
+            cluster for cluster in result["clusters"]
+            if 101 in {article["id"] for article in cluster["articles"]}
+        )
+        clustered_ids = {
+            article["id"] for article in summit_cluster["articles"]
+        }
+        self.assertIn(106, clustered_ids)
+        self.assertNotIn(105, clustered_ids)
+
+    def test_composite_headline_matching_uses_first_clause(self):
+        tokens = event_title_tokens(
+            "FAA ground stop still affecting thousands of flights. "
+            "And, Trump meets Xi, Putin in Asia"
+        )
+
+        self.assertIn("flights", tokens)
+        self.assertNotIn("trump", tokens)
+        self.assertNotIn("putin", tokens)
+
 
 
 if __name__ == "__main__":
