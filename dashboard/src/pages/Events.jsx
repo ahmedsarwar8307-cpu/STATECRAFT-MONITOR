@@ -1,3 +1,4 @@
+import { apiFetch } from '../lib/api'
 import { useEffect, useState } from 'react'
 
 const API_BASE = import.meta.env.VITE_API_URL || 'http://127.0.0.1:8000';
@@ -31,7 +32,7 @@ function Events() {
       setLoading(true)
       setError('')
       try {
-        const response = await fetch(`${API_BASE}/api/events?days=${days}&min_articles=2`)
+        const response = await apiFetch(`${API_BASE}/api/events?days=${days}&min_articles=2`)
         if (!response.ok) throw new Error('Unable to retrieve event clusters.')
         const result = await response.json()
         if (!active) return
@@ -52,7 +53,7 @@ function Events() {
     let active = true
     async function loadWatchlist() {
       try {
-        const response = await fetch(`${API_BASE}/api/events/watchlist`)
+        const response = await apiFetch(`${API_BASE}/api/events/watchlist`)
         if (!response.ok) throw new Error('Unable to load tracked events.')
         const result = await response.json()
         if (active) setWatchlist(result.events || [])
@@ -83,7 +84,7 @@ function Events() {
     const actionArticleId = isTracked ? trackedEntry.cluster_id : anchorArticleId
     setWatchlistBusy(true)
     try {
-      const response = await fetch(
+      const response = await apiFetch(
         `${API_BASE}/api/events/watchlist?article_id=${actionArticleId}`,
         { method: isTracked ? 'DELETE' : 'POST' }
       )
@@ -91,7 +92,7 @@ function Events() {
         const result = await response.json()
         throw new Error(result.detail || 'Unable to update event watchlist.')
       }
-      const result = await fetch(`${API_BASE}/api/events/watchlist`)
+      const result = await apiFetch(`${API_BASE}/api/events/watchlist`)
       if (!result.ok) throw new Error('Event updated, but watchlist could not refresh.')
       const refreshed = await result.json()
       setWatchlist(refreshed.events || [])
