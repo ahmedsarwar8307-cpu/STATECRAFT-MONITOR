@@ -1,3 +1,4 @@
+import { apiFetch } from '../lib/api'
 
 import { useEffect, useMemo, useState } from 'react'
 import {
@@ -27,7 +28,7 @@ function WorldNews() {
   useEffect(() => {
     async function fetchArticles() {
       try {
-        const response = await fetch(
+        const response = await apiFetch(
           `${import.meta.env.VITE_API_URL || 'http://127.0.0.1:8000'}/api/articles`
         )
 
