@@ -1,4 +1,3 @@
-import copy
 import unittest
 
 from backend.main import validate_ai_assessment
