@@ -1,3 +1,4 @@
+import { apiFetch } from '../lib/api'
 import { useEffect, useMemo, useState } from 'react'
 
 const API_BASE = import.meta.env.VITE_API_URL || 'http://127.0.0.1:8000';
@@ -71,7 +72,7 @@ function StrategicSignals() {
       setLoading(true)
       setError('')
       try {
-        const response = await fetch(`${API_BASE}/api/strategic-signals?days=${days}`)
+        const response = await apiFetch(`${API_BASE}/api/strategic-signals?days=${days}`)
         if (!response.ok) throw new Error('Unable to retrieve strategic coverage signals.')
         const result = await response.json()
         if (active) setData(result)
