@@ -1,0 +1,49 @@
+name: Hourly News Refresh
+
+on:
+  schedule:
+    # Run 17 minutes past every hour to avoid GitHub's busiest top-of-hour window.
+    - cron: "17 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: hourly-news-refresh
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    name: Refresh production news database
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Call secure production collector
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          API_BASE_URL: https://statecraft-monitor.vercel.app
+        run: |
+          set -euo pipefail
+
+          if [ -z "${CRON_SECRET}" ]; then
+            echo "::error::The CRON_SECRET repository secret is missing."
+            exit 1
+          fi
+
+          response_file="$(mktemp)"
+          status_code="$(curl --silent --show-error \
+            --retry 2 --retry-delay 5 --retry-all-errors \
+            --connect-timeout 15 --max-time 180 \
+            --output "$response_file" --write-out "%{http_code}" \
+            --header "Authorization: Bearer ${CRON_SECRET}" \
+            "${API_BASE_URL}/api/cron/refresh")"
+
+          cat "$response_file"
+          echo
+
+          if [ "$status_code" -lt 200 ] || [ "$status_code" -ge 300 ]; then
+            echo "::error::Production collection endpoint returned HTTP $status_code."
+            exit 1
+          fi
+          echo "Production news refresh completed successfully."
