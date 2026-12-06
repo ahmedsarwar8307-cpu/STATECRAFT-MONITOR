@@ -534,8 +534,18 @@ EVENT_TITLE_STOPWORDS = {
 def event_title_tokens(title):
     import re
 
+    # Some publisher headlines combine unrelated newsletter items in one title,
+    # e.g. "Flight disruption. And, Trump meets Xi". Use the first clause for
+    # matching so the second item cannot pull the article into an unrelated event.
+    normalized_title = (title or "").casefold()
+    normalized_title = re.split(
+        r"(?<=[.!?])\\s+(?=(?:and|also|meanwhile|plus|but|while)\\b)",
+        normalized_title,
+        maxsplit=1,
+    )[0]
+
     # Keep "Xi" as a meaningful named-entity token despite its two-letter length.
-    words = re.findall(r"[a-z0-9]{3,}|(?<![a-z])xi(?![a-z])", (title or "").casefold())
+    words = re.findall(r"[a-z0-9]{3,}|(?<![a-z])xi(?![a-z])", normalized_title)
     return {
         word for word in words
         if word not in EVENT_TITLE_STOPWORDS and not word.isdigit()
