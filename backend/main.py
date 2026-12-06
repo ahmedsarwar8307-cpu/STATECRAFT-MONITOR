@@ -539,7 +539,7 @@ def event_title_tokens(title):
     # matching so the second item cannot pull the article into an unrelated event.
     normalized_title = (title or "").casefold()
     normalized_title = re.split(
-        r"(?<=[.!?])\\s+(?=(?:and|also|meanwhile|plus|but|while)\\b)",
+        r"(?<=[.!?])\s+(?=(?:and|also|meanwhile|plus|but|while)\b)",
         normalized_title,
         maxsplit=1,
     )[0]
