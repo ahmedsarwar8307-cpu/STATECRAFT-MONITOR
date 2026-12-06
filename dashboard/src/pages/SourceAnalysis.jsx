@@ -1,3 +1,4 @@
+import { apiFetch } from '../lib/api'
 import { useEffect, useMemo, useState } from 'react'
 
 const API_BASE = import.meta.env.VITE_API_URL || 'http://127.0.0.1:8000';
@@ -32,7 +33,7 @@ function SourceAnalysis() {
       setLoading(true)
       setError('')
       try {
-        const response = await fetch(API_BASE + '/api/source-health?runs=' + runs)
+        const response = await apiFetch(API_BASE + '/api/source-health?runs=' + runs)
         if (!response.ok) throw new Error('Unable to retrieve source analysis.')
         const result = await response.json()
         if (active) setData(result)
