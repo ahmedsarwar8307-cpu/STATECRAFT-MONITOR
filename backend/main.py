@@ -1207,7 +1207,7 @@ def get_source_health(runs: int = Query(default=30, ge=1, le=365)):
     return {
         "available": bool(selected_runs),
         "message": None if selected_runs else (
-            "No collection history has been recorded yet. Run the news collector to begin building reliability trends."
+            "No production collection run has been recorded yet. The scheduled collector will populate source history after its first daily run."
         ),
         "history_file_available": bool(selected_runs) or history_path.exists(),
         "runs_requested": runs,
