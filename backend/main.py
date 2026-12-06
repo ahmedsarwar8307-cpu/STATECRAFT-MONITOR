@@ -4,10 +4,11 @@ import os
 from pathlib import Path
 import sqlite3
 from collections import Counter
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import date, datetime, timezone, timedelta
 from email.utils import parsedate_to_datetime
 
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
 import requests
 
@@ -950,12 +951,171 @@ def untrack_event(article_id: int = Query(..., ge=1)):
 
 
 
+# Scheduled production news collection.
+@app.get("/api/cron/refresh")
+def scheduled_news_refresh(request: Request):
+    """Collect RSS feeds, classify headlines, and upsert them into the live database."""
+    cron_secret = os.getenv("CRON_SECRET", "").strip()
+    if not cron_secret or request.headers.get("authorization") != f"Bearer {cron_secret}":
+        raise HTTPException(status_code=401, detail="Unauthorized")
+
+    from src.news_collector import NEWS_SOURCES, collect_source
+    from src.country_recognizer import find_countries
+    from src.topic_classifier import classify_topic
+
+    collected_articles = []
+    source_results = []
+
+    # Run publishers concurrently so the daily refresh fits the serverless
+    # execution window without weakening per-feed timeouts and retries.
+    with ThreadPoolExecutor(max_workers=len(NEWS_SOURCES)) as executor:
+        futures = {
+            executor.submit(
+                collect_source,
+                source_name,
+                rss_url,
+                request_timeout=(5, 15),
+                max_attempts=2,
+                retry_delay_seconds=1,
+            ): source_name
+            for source_name, rss_url in NEWS_SOURCES.items()
+        }
+
+        for future in as_completed(futures):
+            source_name = futures[future]
+            try:
+                articles, result = future.result()
+            except Exception as error:
+                articles = []
+                result = {
+                    "source": source_name,
+                    "status": "failed",
+                    "attempts": 1,
+                    "http_status": None,
+                    "feed_entries": 0,
+                    "accepted_articles": 0,
+                    "skipped_entries": 0,
+                    "warning": None,
+                    "error": f"{type(error).__name__}: {error}",
+                    "attempt_errors": [],
+                }
+            collected_articles.extend(articles)
+            source_results.append(result)
+
+    source_order = {name: index for index, name in enumerate(NEWS_SOURCES)}
+    source_results.sort(key=lambda item: source_order.get(item["source"], 999))
+
+    deduplicated = {}
+    for article in collected_articles:
+        link = article.get("link")
+        if link:
+            deduplicated.setdefault(link, article)
+    unique_articles = list(deduplicated.values())
+
+    successful_sources = sum(
+        item.get("status") in {"ok", "partial"} for item in source_results
+    )
+    failed_sources = len(source_results) - successful_sources
+    collected_at = datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+    report = {
+        "collected_at": collected_at,
+        "configured_sources": len(NEWS_SOURCES),
+        "successful_sources": successful_sources,
+        "failed_or_empty_sources": failed_sources,
+        "articles_before_deduplication": len(collected_articles),
+        "duplicates_removed": len(collected_articles) - len(unique_articles),
+        "unique_articles_collected": len(unique_articles),
+        "dataset_updated": bool(unique_articles),
+        "sources": source_results,
+    }
+
+    connection = get_database_connection()
+    try:
+        connection.execute("""
+            CREATE TABLE IF NOT EXISTS collection_history (
+                collected_at TEXT PRIMARY KEY,
+                record_json TEXT NOT NULL
+            )
+        """)
+
+        for article in unique_articles:
+            detected_countries = find_countries(article.get("title", ""))
+            topics = classify_topic(article.get("title", ""))
+            connection.execute(
+                """
+                INSERT INTO articles
+                (source, title, published, link, countries, topics)
+                VALUES (?, ?, ?, ?, ?, ?)
+                ON CONFLICT(link) DO UPDATE SET
+                    source = excluded.source,
+                    title = excluded.title,
+                    published = excluded.published,
+                    countries = excluded.countries,
+                    topics = excluded.topics
+                """,
+                (
+                    article.get("source") or "Unknown",
+                    article.get("title") or "",
+                    article.get("published") or "",
+                    article["link"],
+                    ", ".join(detected_countries) if detected_countries else "Unknown",
+                    topics,
+                ),
+            )
+
+        connection.execute(
+            """
+            INSERT INTO collection_history (collected_at, record_json)
+            VALUES (?, ?)
+            ON CONFLICT(collected_at) DO UPDATE SET
+                record_json = excluded.record_json
+            """,
+            (collected_at, json.dumps(report, ensure_ascii=False)),
+        )
+        connection.commit()
+    finally:
+        connection.close()
+
+    return {
+        "success": successful_sources > 0,
+        "articles_upserted": len(unique_articles),
+        "collection": report,
+    }
+
+
 # Source reliability and publisher coverage analysis
 @app.get("/api/source-health")
 def get_source_health(runs: int = Query(default=30, ge=1, le=365)):
     history_path = BASE_DIR / "data" / "raw" / "collection_history.jsonl"
     history = []
-    if history_path.exists():
+
+    # Production history is stored in Neon/SQLite because serverless file
+    # systems are temporary. Keep the JSONL fallback for local collector runs.
+    connection = get_database_connection()
+    try:
+        connection.execute("""
+            CREATE TABLE IF NOT EXISTS collection_history (
+                collected_at TEXT PRIMARY KEY,
+                record_json TEXT NOT NULL
+            )
+        """)
+        connection.commit()
+        rows = connection.execute(
+            "SELECT record_json FROM collection_history ORDER BY collected_at DESC LIMIT ?",
+            (runs,),
+        ).fetchall()
+        for row in rows:
+            try:
+                record = json.loads(row["record_json"])
+                if isinstance(record, dict) and record.get("collected_at"):
+                    history.append(record)
+            except (json.JSONDecodeError, TypeError, KeyError):
+                continue
+    finally:
+        connection.close()
+
+    if not history and history_path.exists():
         with history_path.open("r", encoding="utf-8") as history_file:
             for line in history_file:
                 try:
@@ -1049,7 +1209,7 @@ def get_source_health(runs: int = Query(default=30, ge=1, le=365)):
         "message": None if selected_runs else (
             "No collection history has been recorded yet. Run the news collector to begin building reliability trends."
         ),
-        "history_file_available": history_path.exists(),
+        "history_file_available": bool(selected_runs) or history_path.exists(),
         "runs_requested": runs,
         "runs_recorded": len(selected_runs),
         "latest_run": selected_runs[-1] if selected_runs else None,
