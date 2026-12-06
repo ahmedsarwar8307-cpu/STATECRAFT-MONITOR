@@ -316,7 +316,7 @@ function Events() {
                             <strong>{selectedCluster.development.later_phase?.article_count ?? 0}</strong>
                             <small>
                               {selectedCluster.development.later_phase?.start
-                                ? `${formatDate(selectedCluster.development.later_phase.start)} – ${formatDate(selectedCluster.development.later_phase.end)}`
+                                ? `${formatDate(selectedCluster.development.later_phase.start)} – ${formatDate(selectedCluster.development.later_phase.end)} · ${selectedCluster.development.later_phase?.average_articles_per_day ?? '—'} reports/day`
                                 : 'No later period in the available data'}
                             </small>
                           </div>
