@@ -145,10 +145,6 @@ class EventClusteringRegressionTests(unittest.TestCase):
                 "date": start,
             },
             {
-                "article": {"id": 302, "source": "NPR", "countries": "France", "topics": "Politics"},
-                "date": start + timedelta(days=1),
-            },
-            {
                 "article": {"id": 303, "source": "DW", "countries": "France", "topics": "Politics"},
                 "date": start + timedelta(days=2),
             },
