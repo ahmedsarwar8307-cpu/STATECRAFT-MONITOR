@@ -1,3 +1,4 @@
+import { apiFetch } from '../lib/api'
 import { useEffect, useMemo, useState } from 'react'
 import { FileText, Printer, RefreshCw } from 'lucide-react'
 
@@ -42,7 +43,7 @@ function Reports() {
     let active = true
     async function loadCountries() {
       try {
-        const response = await fetch(`${API_BASE}/api/countries`)
+        const response = await apiFetch(`${API_BASE}/api/countries`)
         if (!response.ok) throw new Error('Unable to load the country directory.')
         const data = await response.json()
         if (!active) return
@@ -68,7 +69,7 @@ function Reports() {
     setError('')
     setBrief(null)
     try {
-      const response = await fetch(
+      const response = await apiFetch(
         `${API_BASE}/api/briefs/country/${encodeURIComponent(country)}?days=${days}`
       )
       const data = await response.json()
@@ -81,7 +82,7 @@ function Reports() {
         detail: 'AI synthesis is not available. The evidence-based assessment below remains complete.',
       }
       try {
-        const aiResponse = await fetch(
+        const aiResponse = await apiFetch(
           `${API_BASE}/api/briefs/country/${encodeURIComponent(country)}/ai?days=${days}`
         )
         const aiData = await aiResponse.json()
