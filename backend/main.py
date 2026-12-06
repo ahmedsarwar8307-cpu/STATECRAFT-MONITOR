@@ -1972,7 +1972,7 @@ def build_ai_assessment_cache_key(brief, model):
     evidence_fingerprint = {
         "country": brief.get("country"),
         "model": model,
-        "prompt_version": 3,
+        "prompt_version": 4,
         "period_days": brief.get("period_days"),
         "data_through": brief.get("data_through"),
         "coverage_overview": brief.get("coverage_overview"),
@@ -2121,12 +2121,57 @@ def build_ai_assessment_prompt(brief):
         "and original-report links in the report provide reader-facing traceability. "
         "Potential implications must be explicitly framed as conditional analytical "
         "possibilities, not predictions. Identify uncertainty and information gaps. "
-        "Return ONLY valid JSON with exactly these keys, each value an array of "
-        "2-4 concise strings: executive_overview, major_developments, "
+        "Make every bullet distinct: do not restate the same development across "
+        "sections unless adding a genuinely different analytical angle. Avoid "
+        "generic filler. Return ONLY valid JSON with exactly these keys, each "
+        "value an array of 2-4 concise strings: executive_overview, major_developments, "
         "analytical_observations, potential_implications, uncertainties_information_gaps. "
         "No markdown fences and no extra keys.\n\nEVIDENCE PACKAGE:\n"
         + json.dumps(evidence, ensure_ascii=False)
     )
+
+
+def validate_ai_assessment(assessment):
+    """Validate the reader-facing structure and reject repetitive or ID-tagged output."""
+    import re
+
+    required_sections = (
+        "executive_overview",
+        "major_developments",
+        "analytical_observations",
+        "potential_implications",
+        "uncertainties_information_gaps",
+    )
+
+    if not isinstance(assessment, dict) or set(assessment) != set(required_sections):
+        raise ValueError("Assessment must contain exactly the required sections.")
+
+    validated = {}
+    seen_items = set()
+
+    for section in required_sections:
+        items = assessment.get(section)
+        if not isinstance(items, list) or not 2 <= len(items) <= 4:
+            raise ValueError(f"{section} must contain 2-4 concise statements.")
+
+        cleaned_items = []
+        for item in items:
+            if not isinstance(item, str) or not item.strip():
+                raise ValueError(f"{section} contains a non-text or empty statement.")
+
+            cleaned = item.strip()[:1200]
+            if re.search(r"\[Article ID:\s*\d+\]", cleaned, flags=re.IGNORECASE):
+                raise ValueError("Reader-facing assessment must not expose database article IDs.")
+
+            normalized = re.sub(r"\W+", " ", cleaned.casefold()).strip()
+            if normalized in seen_items:
+                raise ValueError("Assessment repeats the same statement.")
+            seen_items.add(normalized)
+            cleaned_items.append(cleaned)
+
+        validated[section] = cleaned_items
+
+    return validated
 
 
 def generate_gemini_assessment(brief):
@@ -2210,47 +2255,7 @@ def generate_gemini_assessment(brief):
     try:
         response_data = response.json()
         generated_text = response_data["candidates"][0]["content"]["parts"][0]["text"]
-        assessment = json.loads(generated_text)
-        required_sections = (
-            "executive_overview",
-            "major_developments",
-            "analytical_observations",
-            "potential_implications",
-            "uncertainties_information_gaps",
-        )
-        if not isinstance(assessment, dict) or any(
-            not isinstance(assessment.get(section), list)
-            or not assessment[section]
-            for section in required_sections
-        ):
-            raise ValueError("Gemini response did not match the required assessment structure.")
-        assessment = {
-            section: [str(item).strip()[:1200] for item in assessment[section][:4] if str(item).strip()]
-            for section in required_sections
-        }
-        if any(not assessment[section] for section in required_sections):
-            raise ValueError("Gemini returned an empty assessment section.")
-
-        # Reject citations that point to article IDs outside the supplied evidence.
-        import re
-        valid_article_ids = {
-            str(item.get("id"))
-            for item in brief.get("key_headlines", [])
-            if item.get("id") is not None
-        }
-        for event in brief.get("multi_publisher_event_coverage", []):
-            valid_article_ids.update(
-                str(item.get("id"))
-                for item in event.get("articles", [])
-                if item.get("id") is not None
-            )
-        cited_ids = {
-            match for value_list in assessment.values()
-            for value in value_list
-            for match in re.findall(r"\[Article ID:\s*(\d+)\]", value, flags=re.IGNORECASE)
-        }
-        if not cited_ids.issubset(valid_article_ids):
-            raise ValueError("Gemini cited an article ID that was not supplied in the evidence.")
+        assessment = validate_ai_assessment(json.loads(generated_text))
     except (KeyError, IndexError, TypeError, ValueError, json.JSONDecodeError):
         raise HTTPException(
             status_code=502,
