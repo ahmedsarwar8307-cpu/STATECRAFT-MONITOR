@@ -85,7 +85,7 @@ function SourceAnalysis() {
       {!loading && data && !data.available && (
         <div className="regional-status">
           {data.message}
-          <p className="source-analysis-hint">The history file is created automatically the next time you run <code>python src/news_collector.py</code>.</p>
+          <p className="source-analysis-hint">Production collection history will appear after the scheduled daily refresh runs. For local development, run <code>python src/news_collector.py</code>.</p>
         </div>
       )}
 
