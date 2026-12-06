@@ -554,16 +554,16 @@ def event_title_tokens(title):
 
 
 def build_event_development(members):
-    """Summarise how reporting within one candidate event cluster changes over time."""
+    """Summarise event reporting over time using daily-rate comparisons."""
     if not members:
         return {
             "span_days": 0,
             "active_days": 0,
             "daily_timeline": [],
-            "first_phase": {"article_count": 0},
-            "later_phase": {"article_count": 0},
+            "first_phase": {"article_count": 0, "days_observed": 0, "average_articles_per_day": None},
+            "later_phase": {"article_count": 0, "days_observed": 0, "average_articles_per_day": None},
             "reporting_change": {
-                "difference": 0,
+                "difference": None,
                 "percent": None,
                 "status": "insufficient_data",
             },
@@ -573,15 +573,6 @@ def build_event_development(members):
     start_date = min(item["date"] for item in members)
     end_date = max(item["date"] for item in members)
     span_days = (end_date - start_date).days + 1
-    split_date = start_date + timedelta(days=max(0, (span_days - 1) // 2))
-
-    first_phase = [
-        item for item in members if item["date"] <= split_date
-    ]
-    later_phase = [
-        item for item in members if item["date"] > split_date
-    ]
-
     daily_counts = Counter(item["date"].isoformat() for item in members)
     daily_timeline = [
         {
@@ -593,19 +584,38 @@ def build_event_development(members):
         for offset in range(span_days)
     ]
 
+    first_days = (span_days + 1) // 2
+    later_days = span_days - first_days
+    split_date = start_date + timedelta(days=first_days - 1)
+
+    first_phase = [
+        item for item in members if item["date"] <= split_date
+    ]
+    later_phase = [
+        item for item in members if item["date"] > split_date
+    ]
+
     first_count = len(first_phase)
     later_count = len(later_phase)
-    difference = later_count - first_count
-    if first_count == 0:
+    first_rate = round(first_count / first_days, 1) if first_days else None
+    later_rate = round(later_count / later_days, 1) if later_days else None
+
+    if later_days == 0:
+        difference = None
         change_percent = None
-        status = "no_baseline"
+        status = "insufficient_time_window"
     else:
-        change_percent = round((difference / first_count) * 100, 1)
-        status = (
-            "more_reports" if difference > 0
-            else "fewer_reports" if difference < 0
-            else "same_reports"
-        )
+        difference = round(later_rate - first_rate, 1)
+        if first_rate == 0:
+            change_percent = None
+            status = "no_baseline"
+        else:
+            change_percent = round((difference / first_rate) * 100, 1)
+            status = (
+                "more_reports" if difference > 0
+                else "fewer_reports" if difference < 0
+                else "same_reports"
+            )
 
     def observed_values(phase, field):
         values = set()
@@ -639,11 +649,15 @@ def build_event_development(members):
             "start": start_date.isoformat(),
             "end": split_date.isoformat(),
             "article_count": first_count,
+            "days_observed": first_days,
+            "average_articles_per_day": first_rate,
         },
         "later_phase": {
-            "start": (split_date + timedelta(days=1)).isoformat() if later_phase else None,
-            "end": end_date.isoformat() if later_phase else None,
+            "start": (split_date + timedelta(days=1)).isoformat() if later_days else None,
+            "end": end_date.isoformat() if later_days else None,
             "article_count": later_count,
+            "days_observed": later_days,
+            "average_articles_per_day": later_rate,
         },
         "reporting_change": {
             "difference": difference,
