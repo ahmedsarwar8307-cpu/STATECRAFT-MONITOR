@@ -309,7 +309,7 @@ function Events() {
                           <div>
                             <span>EARLIER COVERAGE</span>
                             <strong>{selectedCluster.development.first_phase?.article_count ?? 0}</strong>
-                            <small>{formatDate(selectedCluster.development.first_phase?.start)} – {formatDate(selectedCluster.development.first_phase?.end)}</small>
+                            <small>{formatDate(selectedCluster.development.first_phase?.start)} – {formatDate(selectedCluster.development.first_phase?.end)} · {selectedCluster.development.first_phase?.average_articles_per_day ?? '—'} reports/day</small>
                           </div>
                           <div>
                             <span>LATER COVERAGE</span>
@@ -321,15 +321,18 @@ function Events() {
                             </small>
                           </div>
                           <div>
-                            <span>REPORTING CHANGE</span>
+                            <span>DAILY REPORTING RATE CHANGE</span>
                             <strong>
-                              {selectedCluster.development.reporting_change?.difference > 0 ? '+' : ''}
-                              {selectedCluster.development.reporting_change?.difference ?? 0}
+                              {selectedCluster.development.reporting_change?.difference == null
+                                ? '—'
+                                : `${selectedCluster.development.reporting_change.difference > 0 ? '+' : ''}${selectedCluster.development.reporting_change.difference.toFixed(1)}/day`}
                             </strong>
                             <small>
                               {selectedCluster.development.reporting_change?.percent == null
-                                ? 'No earlier-period baseline'
-                                : `${selectedCluster.development.reporting_change.percent > 0 ? '+' : ''}${selectedCluster.development.reporting_change.percent}% vs earlier coverage`}
+                                ? (selectedCluster.development.reporting_change?.status === 'insufficient_time_window'
+                                  ? 'Only one day observed'
+                                  : 'No earlier-period baseline')
+                                : `${selectedCluster.development.reporting_change.percent > 0 ? '+' : ''}${selectedCluster.development.reporting_change.percent}% in daily reporting rate`}
                             </small>
                           </div>
                         </div>
