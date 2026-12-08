@@ -8,23 +8,35 @@ production Neon database; CRON_SECRET is used by the same auth check as the API.
 import json
 import os
 import sys
-
-from starlette.requests import Request
-
-from backend.main import scheduled_news_refresh
+from pathlib import Path
 
 
 def main() -> int:
     cron_secret = os.getenv("CRON_SECRET", "").strip()
     database_url = os.getenv("DATABASE_URL", "").strip()
 
-    if not cron_secret:
-        print("ERROR: CRON_SECRET is not configured.", file=sys.stderr)
+    missing = [
+        name
+        for name, value in (
+            ("CRON_SECRET", cron_secret),
+            ("DATABASE_URL", database_url),
+        )
+        if not value
+    ]
+    if missing:
+        print(
+            "ERROR: Missing GitHub Actions secret(s): " + ", ".join(missing),
+            file=sys.stderr,
+        )
         return 1
 
-    if not database_url:
-        print("ERROR: DATABASE_URL is not configured.", file=sys.stderr)
-        return 1
+    # Running a script from scripts/ puts that directory, not the repository
+    # root, at sys.path[0]. Add the root so backend.main and src.* imports work.
+    repository_root = Path(__file__).resolve().parents[1]
+    sys.path.insert(0, str(repository_root))
+
+    from starlette.requests import Request
+    from backend.main import scheduled_news_refresh
 
     request = Request({
         "type": "http",
